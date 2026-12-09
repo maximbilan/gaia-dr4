@@ -1,6 +1,6 @@
 # Gaia DR4 explorer
 
-**Live map: LIVE_URL** (drag to turn, scroll to zoom, hover any point)
+**Live map: [https://main.d3t1ryi5xrgylw.amplifyapp.com](https://main.d3t1ryi5xrgylw.amplifyapp.com)** (drag to turn, scroll to zoom, hover any point)
 
 ESA's Gaia Data Release 4 (2 December 2026) has a table of dormant black holes and a catalogue of
 exoplanet candidates. This repo pulls both, places every object in 3D around the Sun, and draws
@@ -103,3 +103,8 @@ Please cite the Gaia mission and DR4 papers if you use this:
 - Gaia Collaboration, Panuzzo, P., et al. 2024, *Discovery of a dormant 33 solar-mass black hole in pre-release Gaia astrometry*, A&A 686, L2
 
 Code: MIT, see [LICENSE](LICENSE). The data belongs to its sources above.
+
+## Deploy
+
+The live map is `web/index.html` on AWS Amplify Hosting (app `gaia-dr4`, us-east-1), deployed by hand with
+`aws amplify create-deployment` + upload + `start-deployment`. Rebuild with `uv run src/make_map.py`, then redeploy.

@@ -6,7 +6,7 @@ On 2 December 2026 the European Space Agency released Gaia Data Release 4, the b
 
 I'm a software engineer, not an astronomer. But the whole release is public and anyone can query it. So I pulled the two tables behind those headlines, put every object on an interactive 3D map, and checked what the rows actually say. This post covers what I found, where my analysis stops, and how to reproduce it in about ten minutes on a laptop.
 
-**The map:** [LIVE_URL](LIVE_URL). Drag to turn it, scroll to zoom, hover any point for its details.
+**The map:** [https://main.d3t1ryi5xrgylw.amplifyapp.com](https://main.d3t1ryi5xrgylw.amplifyapp.com). Drag to turn it, scroll to zoom, hover any point for its details.
 
 ## What Gaia is
 
