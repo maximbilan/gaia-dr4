@@ -1,0 +1,119 @@
+{
+  "black_holes": {
+    "table_rows": 126,
+    "by_status": {
+      "refuted": 71,
+      "uncertain": 29,
+      "solid": 26
+    },
+    "new_in_dr4": 23,
+    "refute_reasons": {
+      "bad bootstrap": 41,
+      "inconsistent with RV": 16,
+      "eclipsing": 5,
+      "too large scan angle signal": 3,
+      "no astrometric signal": 3,
+      "luminous companion": 1,
+      "implausibly large eccentricity": 1,
+      "refuted in literature": 1
+    },
+    "nearest": {
+      "name": "Gaia-BH21",
+      "dist_pc": 199.3,
+      "dist_ly": 650,
+      "m_bh": 10.2,
+      "period_d": 172.8
+    },
+    "heaviest": {
+      "name": "Gaia-BH15",
+      "m_bh": 37.4,
+      "dist_ly": 8830,
+      "period_yr": 7.2
+    },
+    "gaia_bh3_mass": 31.1,
+    "shortest_period": {
+      "name": "Gaia-BH4",
+      "period_d": 1.88
+    },
+    "solid_dist_ly_range": [
+      650,
+      8830
+    ],
+    "solid_within_1000_pc": 10,
+    "solid_mass_range": [
+      6.0,
+      37.4
+    ]
+  },
+  "planets": {
+    "catalogue_rows": 9595,
+    "unique_stars": 9581,
+    "by_status": {
+      "candidate": 9463,
+      "flagged": 118,
+      "confirmed": 14
+    },
+    "by_method": {
+      "astrometry": 8225,
+      "transit": 1309,
+      "radial velocity": 61
+    },
+    "known_systems": 914,
+    "confirmed_ids": [
+      "Gaia-1",
+      "Gaia-2",
+      "Gaia-3",
+      "Gaia-4",
+      "Gaia-5",
+      "Gaia-6",
+      "Gaia-7",
+      "Gaia-8",
+      "Gaia-9",
+      "Gaia-10",
+      "Gaia-11",
+      "Gaia-12",
+      "Gaia-13",
+      "Gaia-14"
+    ],
+    "stars_with_distance_not_flagged": 8923,
+    "median_dist_pc": 213.0,
+    "median_dist_ly": 695,
+    "within_50_pc": 375,
+    "within_100_ly": 124,
+    "within_200_pc": 4251,
+    "with_period": 8354,
+    "with_mass_estimate": 7348,
+    "nearest_five": [
+      {
+        "id": "Gaia-ASOI-08077",
+        "known": null,
+        "dist_ly": 8.8,
+        "status": "candidate"
+      },
+      {
+        "id": "Gaia-ASOI-08182",
+        "known": "epsIndA",
+        "dist_ly": 11.9,
+        "status": "candidate"
+      },
+      {
+        "id": "Gaia-ASOI-07932",
+        "known": null,
+        "dist_ly": 14.1,
+        "status": "candidate"
+      },
+      {
+        "id": "Gaia-ASOI-01514",
+        "known": "GJ9066",
+        "dist_ly": 14.6,
+        "status": "candidate"
+      },
+      {
+        "id": "Gaia-ASOI-00073",
+        "known": "GJ876",
+        "dist_ly": 15.2,
+        "status": "candidate"
+      }
+    ]
+  }
+}

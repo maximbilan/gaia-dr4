@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaia DR4: every black hole and planet candidate, in 3D</title>
+<style>
+  .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --base: #474747;
+    --series-1: #338ced;   /* planet candidates */
+    --series-2: #e76624;   /* black holes */
+    --context: #555555;
+  }
+  html, body { margin: 0; height: 100%; background: #191919; overflow: hidden; }
+  body { font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif; }
+  .viz-root { position: fixed; inset: 0; color: var(--text-primary); background: var(--surface-1); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  canvas.dragging { cursor: grabbing; }
+  .panel { position: absolute; left: 16px; top: 16px; max-width: 340px; background: rgba(25,25,25,.82);
+           border: 1px solid var(--grid); border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(6px); }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 650; letter-spacing: -.01em; }
+  .sub { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; }
+  .views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .views button { font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface-2);
+                  border: 1px solid var(--base); border-radius: 999px; padding: 5px 11px; cursor: pointer; }
+  .views button[aria-pressed="true"] { border-color: var(--text-primary); }
+  .legend { display: grid; gap: 5px; font-size: 12.5px; }
+  .legend label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .legend input { margin: 0; accent-color: #9c9c9c; }
+  .sw { width: 12px; height: 12px; border-radius: 50%; flex: none; box-sizing: border-box; }
+  .count { color: var(--text-secondary); margin-left: auto; font-variant-numeric: tabular-nums; padding-left: 8px; }
+  .row2 { display: flex; gap: 14px; margin-top: 10px; font-size: 12.5px; color: var(--text-secondary); }
+  .row2 label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .foot { position: absolute; left: 16px; bottom: 12px; right: 16px; font-size: 11.5px; color: var(--text-secondary);
+          pointer-events: none; }
+  .foot a { color: var(--text-secondary); pointer-events: auto; }
+  .tip { position: absolute; pointer-events: none; background: rgba(34,34,34,.96); border: 1px solid var(--base);
+         border-radius: 10px; padding: 9px 11px; font-size: 12.5px; max-width: 280px; display: none; z-index: 5; }
+  .tip b { font-weight: 650; }
+  .tip .k { color: var(--text-secondary); }
+  .hint { color: var(--text-secondary); font-size: 11.5px; margin-top: 10px; }
+  /* Film mode (?film): the scripted flight recorded by src/record_film.py */
+  .film-top, .film-foot, .cursor { display: none; }
+  body.film .panel, body.film .foot { display: none; }
+  body.film .film-top { display: block; position: absolute; left: 0; top: 0; right: 0; padding: 16px 18px 34px;
+                        pointer-events: none; background: linear-gradient(#191919 62%, rgba(25,25,25,0)); }
+  body.film .film-top h2 { font-size: 19px; margin: 0 0 6px; font-weight: 700; letter-spacing: -.01em; }
+  body.film .film-top .lg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); }
+  body.film .film-top .lg span { display: flex; align-items: center; gap: 6px; }
+  body.film .film-top .sw { width: 10px; height: 10px; }
+  body.film .film-foot { display: flex; justify-content: space-between; position: absolute; left: 0; right: 0;
+                         bottom: 0; padding: 28px 18px 14px; font-size: 11px; color: var(--text-secondary);
+                         pointer-events: none; background: linear-gradient(rgba(25,25,25,0), #191919 55%); }
+  body.film .cursor { display: block; position: absolute; left: 0; top: 0; width: 18px; height: 26px; z-index: 6;
+                      pointer-events: none; opacity: 0; }
+  body.film .tip { font-size: 12px; max-width: 250px; }
+  @media (max-width: 640px) {
+    .panel { left: 8px; right: 8px; top: 8px; max-width: none; padding: 10px 12px; }
+    .sub, .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+  <canvas id="c" aria-label="3D map of Gaia DR4 black holes and exoplanet candidates around the Sun"></canvas>
+  <div class="panel">
+    <h1>Gaia DR4, in 3D</h1>
+    <p class="sub">Every dormant black hole and exoplanet candidate in Gaia's fourth data release, placed by its measured distance. Drag to turn, scroll to zoom, hover for details.</p>
+    <div class="views" role="group" aria-label="View">
+      <button data-view="galaxy">Milky Way</button>
+      <button data-view="bh">Black holes</button>
+      <button data-view="planets">Planets</button>
+      <button data-view="near">Within 100 ly</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="row2">
+      <label><input type="checkbox" id="spin" checked> Rotate</label>
+      <label><input type="checkbox" id="rings" checked> Distance rings</label>
+    </div>
+    <div class="hint">Counts are stars with a measured distance. Positions use Gaia parallaxes. The Milky Way disc is an illustration for scale, not data.</div>
+  </div>
+  <div class="tip" id="tip" role="status"></div>
+  <div class="film-top" aria-hidden="true">
+    <h2>Gaia DR4, in 3D</h2>
+    <div class="lg">
+      <span><i class="sw" style="background:#e76624"></i>black hole</span>
+      <span><i class="sw" style="border:2px solid #e76624"></i>black hole candidate</span>
+      <span><i class="sw" style="background:#338ced"></i>planet candidate</span>
+      <span><i class="sw" style="background:#338ced;box-shadow:0 0 0 2px #efefef inset"></i>confirmed planet</span>
+    </div>
+  </div>
+  <div class="film-foot" aria-hidden="true"><span>Data: ESA/Gaia/DPAC, Gaia DR4</span><span id="film-note"></span><span>@maximbilan</span></div>
+  <svg class="cursor" id="cursor" viewBox="0 0 18 26" aria-hidden="true">
+    <path d="M1.5 1.5 L1.5 20.5 L6.2 16.2 L9.4 23.6 L12.6 22.2 L9.5 15 L15.8 15 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>
+  </svg>
+  <div class="foot">Data: ESA/Gaia/DPAC, Gaia DR4 (2 Dec 2026): <code>gaiadr4.bh_two_body_orbit</code>, <code>gaiadr4.gaia_exoplanet_candidates</code>. Made by @maximbilan.</div>
+</div>
+<script>
+const DATA = __DATA__;
+const FILM = new URLSearchParams(location.search).has("film");
+if (FILM) document.body.classList.add("film");
+const LY = 3.261563777;          // light-years per parsec
+const GC = [8122, 0, -20.8];     // Galactic centre, heliocentric Galactic coordinates (pc)
+const COL = { planet: "#338ced", bh: "#e76624", context: "#555555", ink: "#efefef", ink2: "#9c9c9c", grid: "#303030" };
+
+// Layers the legend can toggle. Counts come from the data.
+const LAYERS = [
+  { key: "bh_solid",     label: "Black holes (solid)",          sw: `background:${COL.bh}`, on: true },
+  { key: "bh_uncertain", label: "Black hole candidates",        sw: `border:2px solid ${COL.bh}`, on: true },
+  { key: "bh_refuted",   label: "Refuted or unreliable",        sw: `border:2px solid ${COL.context}`, on: false },
+  { key: "pl_confirmed", label: "Planets confirmed by Gaia",    sw: `background:${COL.planet};box-shadow:0 0 0 2px #efefef inset`, on: true },
+  { key: "pl_candidate", label: "Planet candidates",            sw: `background:${COL.planet}`, on: true },
+  { key: "pl_flagged",   label: "Rejected as false positives",  sw: `background:${COL.context}`, on: false },
+];
+const layerOf = o => o.t === "bh" ? "bh_" + o.s : "pl_" + o.s;
+const counts = {};
+for (const o of DATA.objects) counts[layerOf(o)] = (counts[layerOf(o)] || 0) + 1;
+const shown = Object.fromEntries(LAYERS.map(l => [l.key, l.on]));
+const legend = document.getElementById("legend");
+for (const l of LAYERS) {
+  const el = document.createElement("label");
+  el.innerHTML = `<input type="checkbox" ${l.on ? "checked" : ""}><span class="sw" style="${l.sw}"></span>${l.label}<span class="count">${(counts[l.key] || 0).toLocaleString("en")}</span>`;
+  el.querySelector("input").addEventListener("change", e => { shown[l.key] = e.target.checked; dirty = true; });
+  legend.appendChild(el);
+}
+
+// Milky Way illustration: a barred four-arm spiral from a fixed seed, for scale only.
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(7);
+const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+const DISC = [];
+for (let i = 0; i < 9000; i++) {
+  let r, th;
+  if (i < 1600) { r = Math.abs(gauss()) * 1400; th = rnd() * 2 * Math.PI; }
+  else {
+    const arm = i % 4, k = 0.21;                       // pitch ~12 degrees
+    r = 2600 + Math.pow(rnd(), 0.8) * 13000;
+    th = Math.log(r / 2600) / Math.tan(k) + arm * Math.PI / 2 + 0.9 + gauss() * 0.16;
+  }
+  const z = gauss() * (i < 1600 ? 350 : 120);
+  // the Sun lies at (-8122, 0) from the centre, between two arms
+  DISC.push([GC[0] + r * Math.cos(th), GC[1] + r * Math.sin(th), GC[2] + z, 0.35 + 0.65 * rnd()]);
+}
+
+// Camera: orbits a target point; views ease between presets.
+const VIEWS = {
+  galaxy:  { target: [4000, 0, 0], dist: 42000, pitch: 0.95, yaw: 3.55 },
+  bh:      { target: [0, 0, 0],    dist: 9000,  pitch: 0.55, yaw: 3.3 },
+  planets: { target: [0, 0, 0],    dist: 1700,  pitch: 0.5,  yaw: 3.3 },
+  near:    { target: [0, 0, 0],    dist: 95,    pitch: 0.45, yaw: 3.3 },
+};
+const RINGS = { galaxy: [10000, 30000], bh: [1000, 3000, 10000], planets: [300, 1000, 3000], near: [10, 30, 100] }; // light-years
+let cam = { ...VIEWS.galaxy, target: [...VIEWS.galaxy.target] }, anim = null, view = "galaxy";
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1, dirty = true;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, FILM ? 4 : 2);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR; dirty = true;
+}
+window.addEventListener("resize", resize);
+
+function setView(v, instant) {
+  view = v;
+  document.querySelectorAll(".views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === v));
+  const to = VIEWS[v];
+  if (instant) { cam = { ...to, target: [...to.target], yaw: cam.yaw }; dirty = true; return; }
+  anim = { from: { ...cam, target: [...cam.target] }, to, t0: performance.now(), ms: 1700 };
+  history.replaceState(null, "", "#" + v);
+}
+document.querySelectorAll(".views button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+
+function basis() {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const eye = [cam.target[0] + cam.dist * cp * cy, cam.target[1] + cam.dist * cp * sy, cam.target[2] + cam.dist * sp];
+  const f = [-cp * cy, -cp * sy, -sp];
+  let r = [f[1] * 1 - 0, 0 - f[0] * 1, 0];              // forward x up(0,0,1)
+  const rl = Math.hypot(r[0], r[1]) || 1; r = [r[0] / rl, r[1] / rl, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { eye, f, r, u, foc: Math.min(W, H) * 1.1 };
+}
+function project(B, x, y, z) {
+  const vx = x - B.eye[0], vy = y - B.eye[1], vz = z - B.eye[2];
+  const zc = vx * B.f[0] + vy * B.f[1] + vz * B.f[2];
+  if (zc < cam.dist * 0.02) return null;
+  const xc = vx * B.r[0] + vy * B.r[1] + vz * B.r[2], yc = vx * B.u[0] + vy * B.u[1] + vz * B.u[2];
+  return [W / 2 + B.foc * xc / zc, H / 2 - B.foc * yc / zc, zc];
+}
+
+let screen = [];  // hover targets: [sx, sy, object]
+// Focus: objects much farther from the Sun than the camera is fade out, so close-up views show the neighbourhood,
+// not every star behind it.
+const fog = o => { const r = Math.hypot(o.x, o.y, o.z), k = Math.max(0, Math.min(1, (r - cam.dist * 0.45) / (cam.dist * 0.45)));
+                   return 1 - k * k * (3 - 2 * k); };
+function draw() {
+  const B = basis();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = "#191919"; ctx.fillRect(0, 0, W, H);
+
+  // Milky Way illustration, fading out as we zoom in.
+  const discA = Math.max(0, Math.min(1, (cam.dist - 4000) / 14000));
+  if (discA > 0) {
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of DISC) {
+      const s = project(B, p[0], p[1], p[2]); if (!s) continue;
+      ctx.fillStyle = `rgba(150,160,180,${0.16 * p[3] * discA})`;
+      ctx.fillRect(s[0] - 1, s[1] - 1, 2, 2);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    const g = project(B, GC[0], GC[1], GC[2]);
+    if (g) label(g[0], g[1], "Galactic centre", COL.ink2, discA);
+  }
+
+  // Distance rings in the Galactic plane around the Sun. Their labels are placed after the marks.
+  const ringLabels = [];
+  if (document.getElementById("rings").checked) {
+    for (const ly of FILM ? FILM_RINGS : RINGS[view] || []) {
+      const rpc = ly / LY, pts = []; let prev = null;
+      const ra = FILM ? ringAlpha(B.foc * rpc / cam.dist) : 1;
+      if (ra <= 0.01) continue;
+      ctx.globalAlpha = ra; ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i <= 96; i++) {
+        const a = i / 96 * 2 * Math.PI, s = project(B, rpc * Math.cos(a), rpc * Math.sin(a), 0);
+        pts.push(s);
+        if (!s) { prev = null; continue; }
+        if (prev) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]);
+        prev = s;
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      ringLabels.push([pts, ly.toLocaleString("en") + " ly", ra]);
+    }
+  }
+
+  screen = [];
+  // Planet candidates: small additive dots.
+  ctx.globalCompositeOperation = "lighter";
+  const size = cam.dist < 300 ? 3 : 2;
+  for (const o of DATA.objects) {
+    if (o.t !== "pl" || o.s === "confirmed" || !shown[layerOf(o)]) continue;
+    const s = project(B, o.x, o.y, o.z); if (!s) continue;
+    const f = fog(o); if (f < 0.02) continue;
+    ctx.fillStyle = o.s === "flagged" ? `rgba(110,110,110,${0.8 * f})` : `rgba(51,140,237,${0.85 * f})`;
+    ctx.fillRect(s[0] - size / 2, s[1] - size / 2, size, size);
+    screen.push([s[0], s[1], o, 0]);
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // Gaia-confirmed planets and black holes: larger marks with a surface ring, drawn far to near.
+  const big = [];
+  for (const o of DATA.objects) {
+    if (!(o.t === "bh" || o.s === "confirmed") || !shown[layerOf(o)]) continue;
+    const s = project(B, o.x, o.y, o.z); if (s) big.push([s, o]);
+  }
+  big.sort((a, b) => b[0][2] - a[0][2]);
+  for (const [s, o] of big) {
+    const r = o.t === "bh" ? (o.s === "solid" ? 5 : 4) : 4.5;
+    ctx.globalAlpha = fog(o); if (ctx.globalAlpha < 0.02) { ctx.globalAlpha = 1; continue; }
+    ctx.beginPath(); ctx.arc(s[0], s[1], r + 2, 0, 2 * Math.PI); ctx.fillStyle = "#191919"; ctx.fill();
+    ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 2 * Math.PI);
+    if (o.t === "bh" && o.s !== "solid") { ctx.lineWidth = 2; ctx.strokeStyle = o.s === "uncertain" ? COL.bh : COL.context; ctx.stroke(); }
+    else { ctx.fillStyle = o.t === "bh" ? COL.bh : COL.planet; ctx.fill();
+           if (o.t === "pl") { ctx.lineWidth = 1.5; ctx.strokeStyle = COL.ink; ctx.stroke(); } }
+    ctx.globalAlpha = 1;
+    screen.push([s[0], s[1], o, 1]);
+  }
+  // The Sun, then selective direct labels that skip any spot already taken.
+  placed = [];
+  const sun = project(B, 0, 0, 0);
+  if (sun) {
+    ctx.beginPath(); ctx.arc(sun[0], sun[1], 4, 0, 2 * Math.PI); ctx.fillStyle = COL.ink; ctx.fill();
+    placeLabel(sun[0] + 8, sun[1] - 6, "Sun");
+  }
+  const want = FILM ? [] : DATA.labels[view] || [];
+  if (FILM) filmLabels(big);
+  for (const id of want) {
+    const hit = big.find(([, o]) => o.id === id);
+    if (hit) placeLabel(hit[0][0] + 9, hit[0][1] + 4, hit[1].label || hit[1].id);
+  }
+  // Ring labels: try a few spots along each ring and take the first clear of marks and labels.
+  const marks = big.map(([s]) => [s[0] - 9, s[1] - 9, s[0] + 9, s[1] + 9]);
+  for (const [pts, text, ra] of ringLabels) {
+    for (const i of [72, 66, 78, 60, 84, 54, 90]) {
+      const s = pts[i]; if (!s) continue;
+      if (placeLabel(s[0] + 4, s[1], text, COL.ink2, 11, marks, 0.9 * ra)) break;
+    }
+  }
+}
+let placed = [];
+function placeLabel(x, y, text, color = COL.ink, sizePx = 12, avoid = [], alpha = null) {
+  ctx.font = `${sizePx}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
+  const w = ctx.measureText(text).width, box = [x - 2, y - sizePx, x + w + 2, y + 3];
+  const hits = b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1];
+  if (box[0] < 4 || box[2] > W - 4 || box[1] < 4 || box[3] > H - 4) return false;
+  if (placed.some(hits) || avoid.some(hits)) return false;
+  placed.push(box); label(x, y, text, color, alpha ?? (color === COL.ink ? 1 : 0.9), sizePx);
+  return true;
+}
+function label(x, y, text, color, alpha, sizePx = 12) {
+  ctx.globalAlpha = alpha; ctx.font = `${sizePx}px -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif`;
+  ctx.lineWidth = 3; ctx.strokeStyle = "#191919"; ctx.strokeText(text, x, y);
+  ctx.fillStyle = color; ctx.fillText(text, x, y); ctx.globalAlpha = 1;
+}
+
+// Tooltip
+const tip = document.getElementById("tip");
+const fmt = (v, d = 1) => v == null ? "–" : Number(v).toLocaleString("en", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+function tipHTML(o) {
+  const dist = `${fmt(o.ly, o.ly < 100 ? 1 : 0)} light-years`;
+  if (o.t === "bh") {
+    const st = { solid: "Dormant black hole", uncertain: "Black hole candidate (uncertain)", refuted: "Refuted or unreliable" }[o.s];
+    return `<b>${o.label || o.id}</b><br><span class="k">${st}</span><br>` +
+      (o.m != null ? `Black hole: ${fmt(o.m)} Suns<br>` : "") +
+      (o.ms != null ? `Star: ${fmt(o.ms, 2)} Suns${o.note ? " · " + o.note : ""}<br>` : "") +
+      `Orbit: ${fmt(o.p, o.p < 10 ? 2 : 0)} days<br>Distance: ${dist}` +
+      (o.why ? `<br><span class="k">Reason: ${o.why}</span>` : "");
+  }
+  const st = { confirmed: "Planet confirmed by Gaia", candidate: "Planet candidate", flagged: "Rejected as a false positive" }[o.s];
+  const mass = o.mj != null ? `${o.mk === "minimum" ? "≥ " : ""}${fmt(o.mj, o.mj < 1 ? 2 : 1)} Jupiter masses<br>` : "";
+  const per = o.p != null ? `Orbit: ${fmt(o.p, o.p < 10 ? 2 : 0)} days<br>` : (o.p2 ? `Orbits: ${fmt(o.p1, 1)} and ${fmt(o.p2, 0)} days<br>` : "");
+  return `<b>${o.label || o.id}</b>${o.known ? `<br><span class="k">Known system: ${o.known}</span>` : ""}<br>` +
+    `<span class="k">${st} · ${o.how}</span><br>${mass}${per}Distance: ${dist}`;
+}
+let hover = null;
+canvas.addEventListener("mousemove", e => {
+  if (drag) return;
+  const rect = canvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  let best = null, bd = 100;
+  for (const [sx, sy, o, pri] of screen) {
+    const d = (sx - mx) ** 2 + (sy - my) ** 2 - pri * 40;
+    if (d < bd) { bd = d; best = o; }
+  }
+  hover = best;
+  if (best) {
+    tip.innerHTML = tipHTML(best); tip.style.display = "block";
+    const tx = Math.min(mx + 14, W - tip.offsetWidth - 8), ty = Math.min(my + 14, H - tip.offsetHeight - 8);
+    tip.style.left = tx + "px"; tip.style.top = ty + "px";
+  } else tip.style.display = "none";
+});
+canvas.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+
+// Drag to rotate, wheel / pinch to zoom.
+let drag = null;
+canvas.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+  canvas.setPointerCapture(e.pointerId); canvas.classList.add("dragging"); anim = null; tip.style.display = "none"; });
+canvas.addEventListener("pointermove", e => { if (!drag) return;
+  cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.006;
+  cam.pitch = Math.max(-1.45, Math.min(1.45, drag.pitch + (e.clientY - drag.y) * 0.006)); dirty = true; });
+canvas.addEventListener("pointerup", () => { drag = null; canvas.classList.remove("dragging"); });
+canvas.addEventListener("wheel", e => { e.preventDefault(); anim = null;
+  cam.dist = Math.max(20, Math.min(90000, cam.dist * Math.exp(e.deltaY * 0.0015))); dirty = true; }, { passive: false });
+
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (anim) {
+    const k = ease(Math.min(1, (now - anim.t0) / anim.ms)), a = anim.from, b = anim.to;
+    cam.dist = Math.exp(Math.log(a.dist) + (Math.log(b.dist) - Math.log(a.dist)) * k);
+    cam.pitch = a.pitch + (b.pitch - a.pitch) * k;
+    cam.target = a.target.map((v, i) => v + (b.target[i] - v) * k);
+    if (k >= 1) anim = null; dirty = true;
+  }
+  if (document.getElementById("spin").checked && !drag) { cam.yaw += dt * 0.06; dirty = true; }
+  if (dirty) { draw(); dirty = false; }
+  requestAnimationFrame(frame);
+}
+document.getElementById("rings").addEventListener("change", () => dirty = true);
+resize();
+const start = (location.hash || "#galaxy").slice(1);
+setView(VIEWS[start] ? start : "galaxy", true);
+if (new URLSearchParams(location.search).has("still")) document.getElementById("spin").checked = false;
+if (!FILM) requestAnimationFrame(frame);
+
+// ---- Film mode: a scripted flight, drawn one frame at a time by film.frame(t) ----
+const FILM_RINGS = [10, 30, 100, 300, 1000, 3000, 10000, 30000];
+const smooth = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+function ringAlpha(rpx) { return smooth(22, 55, rpx) * (1 - smooth(W * 0.95, W * 1.7, rpx)); }
+const byLabel = Object.fromEntries(DATA.objects.filter(o => o.label).map(o => [o.label, o]));
+// Camera stops [t (s), target, dist (pc), pitch]; eased in between, holds where two stops match.
+const G = VIEWS.galaxy;
+const STOPS = [
+  [0,    G.target, 42000, 0.95],
+  [2.6,  G.target, 40000, 0.93],
+  [7.6,  [0, 0, 0], 8200, 0.55],
+  [13.6, [0, 0, 0], 7000, 0.52],
+  [17.6, [0, 0, 0], 1650, 0.48],
+  [20.4, [0, 0, 0], 1350, 0.47],
+  [24.0, [0, 0, 0], 92,   0.42],
+  [25.6, [0, 0, 0], 84,   0.42],
+  [28.4, G.target, 42000, 0.95],
+];
+const FILM_LEN = 29.4;
+// Annotated labels: [object label, text, from, to].
+const FILM_LABELS = [
+  ["Gaia BH15", "Gaia BH15 · the heaviest, 37 Suns", 6.4, 13.6],
+  ["Gaia-14", "Gaia-14 · a planet around two stars", 15.6, 21.4],
+];
+// Hovers: [object label, cursor enters, arrives, leaves]. The card is the map's own tooltip.
+const HOVERS = [
+  ["Gaia BH21", 8.6, 9.9, 13.2],
+  ["Gaia-9", 22.4, 23.7, 26.0],
+];
+let filmT = 0;
+function camAt(t) {
+  let i = 0; while (i < STOPS.length - 2 && t > STOPS[i + 1][0]) i++;
+  const a = STOPS[i], b = STOPS[i + 1], k = ease(Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))));
+  const dist = Math.exp(Math.log(a[2]) + (Math.log(b[2]) - Math.log(a[2])) * k);
+  const kt = a[2] === b[2] ? k : (dist - a[2]) / (b[2] - a[2]);   // keep the Sun in frame while zooming
+  return { target: a[1].map((v, j) => v + (b[1][j] - v) * kt), dist,
+           pitch: a[3] + (b[3] - a[3]) * k, yaw: 3.0 + 0.045 * t };
+}
+function filmLabels(big) {
+  for (const [name, text, t0, t1] of FILM_LABELS) {
+    const a = smooth(t0, t0 + 0.5, filmT) * (1 - smooth(t1 - 0.5, t1, filmT)); if (a <= 0) continue;
+    const hit = big.find(([, o]) => o.label === name); if (!hit) continue;
+    placeLabel(hit[0][0] + 10, hit[0][1] + 4, text, COL.ink, 12, [], a);
+  }
+}
+function screenOf(o) { const s = project(basis(), o.x, o.y, o.z); return s && [s[0], s[1]]; }
+const cursorEl = document.getElementById("cursor");
+function filmCursor(t) {
+  let shown = false;
+  for (const [name, tIn, tAt, tOut] of HOVERS) {
+    if (t < tIn || t > tOut + 0.5) continue;
+    const o = byLabel[name], p = screenOf(o); if (!p) continue;
+    const from = [W * 0.86, H * 0.97], k = ease(Math.max(0, Math.min(1, (t - tIn) / (tAt - tIn))));
+    const away = smooth(tOut, tOut + 0.5, t);
+    const x = from[0] + (p[0] - from[0]) * k + away * 40, y = from[1] + (p[1] - from[1]) * k + away * 60;
+    cursorEl.style.transform = `translate(${x - 2}px, ${y - 2}px)`;
+    cursorEl.style.opacity = String(Math.min(smooth(tIn, tIn + 0.3, t), 1 - away));
+    if (t >= tAt && t < tOut) {
+      tip.innerHTML = tipHTML(o); tip.style.display = "block";
+      // Right of the pointer if it fits; otherwise below it, kept inside the frame.
+      const fits = x + 16 + tip.offsetWidth <= W - 10;
+      const left = fits ? x + 16 : Math.max(10, Math.min(x - tip.offsetWidth / 2, W - tip.offsetWidth - 10));
+      const top = fits ? y + 14 : y + 30;
+      tip.style.left = left + "px"; tip.style.top = Math.min(top, H - tip.offsetHeight - 40) + "px";
+      tip.style.opacity = String(smooth(tAt, tAt + 0.25, t) * (1 - smooth(tOut - 0.25, tOut, t)));
+    } else tip.style.display = "none";
+    shown = true;
+  }
+  if (!shown) { cursorEl.style.opacity = "0"; tip.style.display = "none"; }
+}
+if (FILM) {
+  resize();
+  window.film = {
+    duration: FILM_LEN,
+    frame(t) {
+      filmT = t;
+      const c = camAt(t); cam = { ...c };
+      view = c.dist > 20000 ? "galaxy" : c.dist > 3500 ? "bh" : c.dist > 300 ? "planets" : "near";
+      draw(); filmCursor(t);
+      const disc = Math.max(0, Math.min(1, (cam.dist - 4000) / 14000));
+      const note = document.getElementById("film-note");
+      note.textContent = "Milky Way disc: illustration"; note.style.opacity = String(disc);
+    },
+  };
+  window.film.frame(0);
+}
+</script>
+</body>
+</html>
